@@ -38,7 +38,10 @@ function browser({ ua, share, canShare = () => true }) {
   set("document", { createElement: el, body });
   set("location", { search: "" });
   set("navigator", { userAgent: ua, platform: "", maxTouchPoints: 0, canShare, share });
-  return { body, clicked, restore: () => saved.forEach(([k, d]) => (d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k])) };
+  return { body, clicked, restore: () => {
+    body.children.filter(c => c.tag === "dialog").forEach(d => d.listeners.close());   // the module keeps its dialog between tests
+    saved.forEach(([k, d]) => (d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k]));
+  } };
 }
 const settle = () => new Promise(r => setTimeout(r, 10));
 
@@ -53,6 +56,26 @@ test("on iOS a file goes straight to the share sheet, and a cancelled sheet leav
   } finally { b.restore(); }
 });
 
+test("on iOS the files of one row share together in one sheet", async () => {
+  const shared = [], b = browser({ ua: IPHONE, share: async d => shared.push(d.files.map(f => f.name)) });
+  try {
+    download("a.jsonl", "x", "application/x-ndjson"); download("a.json", "{}"); download("a.fit", new Uint8Array([1]), "application/vnd.ant.fit");
+    await settle();
+    assert.deepEqual(shared, [["a.jsonl", "a.json", "a.fit"]]);
+    assert.equal(b.body.children.length, 0);
+  } finally { b.restore(); }
+});
+
+test("on iOS files that cannot go in one sheet wait in the dialog, each by itself", async () => {
+  const shared = [], b = browser({ ua: IPHONE, share: async d => shared.push(d), canShare: d => d.files.length === 1 });
+  try {
+    download("a.json", "{}"); download("b.json", "{}");
+    await settle();
+    assert.deepEqual(shared, []);
+    assert.equal(b.body.children[0].children.length, 2);
+  } finally { b.restore(); }
+});
+
 test("on iOS a refused share sheet, and the files that come while one is open, wait in a dialog", async () => {
   let refuse = true;
   const b = browser({ ua: IPHONE, share: async () => { if (refuse) throw Object.assign(new Error(), { name: "NotAllowedError" }); } });
@@ -63,6 +86,18 @@ test("on iOS a refused share sheet, and the files that come while one is open, w
     assert.equal(b.body.children.length, 1);
     assert.equal(dialog.open, true);
     assert.deepEqual(dialog.children.map(row => row.children[0].textContent).sort(), ["a.jsonl", "b.json", "c.fit"]);
+  } finally { b.restore(); }
+});
+
+test("on iOS files that arrive while a share sheet is open wait in the dialog", async () => {
+  let release;
+  const shared = [], b = browser({ ua: IPHONE, share: d => { shared.push(d.files.map(f => f.name)); return new Promise(r => { release = r; }); } });
+  try {
+    download("a.json", "{}"); await settle();
+    download("b.json", "{}"); await settle();
+    assert.deepEqual(shared, [["a.json"]]);
+    assert.deepEqual(b.body.children[0].children.map(row => row.children[0].textContent), ["b.json"]);
+    release();
   } finally { b.restore(); }
 });
 

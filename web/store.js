@@ -51,16 +51,14 @@ export function onIOS(ua = "", platform = "", touchPoints = 0, search = "") {
 export const runningOnIOS = () => typeof navigator !== "undefined" && onIOS(navigator.userAgent, navigator.platform, navigator.maxTouchPoints, typeof location === "undefined" ? "" : location.search);
 
 let sharing = false;   // a share sheet is open
+let batch = [];        // files handed to download() in this same turn, shared together
 export function download(name, data, type = "application/json") {
   if (runningOnIOS()) {
     const file = new File([data], name, { type });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      // A row's files come one after another, and only one share sheet can be open: the others wait in
-      // the list. The sheet opens at once when this runs from a tap; if iOS refuses (the tap is gone, as
-      // when a row's files are saved by themselves), the list asks for a fresh tap.
-      if (sharing || (dialog && dialog.isConnected)) return offerShare(file);
-      sharing = true;
-      navigator.share({ files: [file] }).catch(e => { if (e.name !== "AbortError") offerShare(file); }).finally(() => { sharing = false; });
+      // A row's files are handed over one after another, so they are gathered and shared in one sheet.
+      if (!batch.length) queueMicrotask(shareBatch);
+      batch.push(file);
       return;
     }
   }
@@ -69,6 +67,15 @@ export function download(name, data, type = "application/json") {
   a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// The sheet opens at once when this runs from a tap. If iOS refuses (the tap is gone, as when a row's
+// files are saved by themselves), or a sheet or the list is already open, the files go to the list.
+function shareBatch() {
+  const files = batch; batch = [];
+  if (sharing || (dialog && dialog.isConnected) || !navigator.canShare({ files })) return files.forEach(offerShare);
+  sharing = true;
+  navigator.share({ files }).catch(e => { if (e.name !== "AbortError") files.forEach(offerShare); }).finally(() => { sharing = false; });
 }
 
 // A dialog holds one button for each file waiting to be shared, for when iOS will not open the share
