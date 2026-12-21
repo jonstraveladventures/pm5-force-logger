@@ -25,7 +25,7 @@ test("iPhone and iPad browsers are told apart, and ?ios stands in for one", () =
 });
 
 // download() in a stand-in browser: the share sheet and dialog on iOS, the hidden link elsewhere.
-function browser({ ua, share, canShare = () => true }) {
+function browser({ ua, share, canShare = () => true, dialogs = true }) {
   const body = el("body"), clicked = [];
   function el(tag) {
     return { tag, children: [], isConnected: true, open: false, listeners: {}, style: {},
@@ -33,11 +33,12 @@ function browser({ ua, share, canShare = () => true }) {
       remove() { this.isConnected = false; }, showModal() { this.open = true; }, click() { clicked.push(this.download); },
       querySelector() { return { before: n => this.children.push(n) }; } };
   }
-  const saved = ["document", "location", "navigator"].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+  const saved = ["document", "location", "navigator", "HTMLDialogElement"].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
   const set = (k, value) => Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
   set("document", { createElement: el, body });
   set("location", { search: "" });
   set("navigator", { userAgent: ua, platform: "", maxTouchPoints: 0, canShare, share });
+  if (dialogs) set("HTMLDialogElement", function HTMLDialogElement() {}); else delete globalThis.HTMLDialogElement;
   return { body, clicked, restore: () => {
     body.children.filter(c => c.tag === "dialog").forEach(d => d.listeners.close());   // the module keeps its dialog between tests
     saved.forEach(([k, d]) => (d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k]));
@@ -97,7 +98,7 @@ test("on iOS files that arrive while a share sheet is open wait in the dialog", 
     download("b.json", "{}"); await settle();
     assert.deepEqual(shared, [["a.json"]]);
     assert.deepEqual(b.body.children[0].children.map(row => row.children[0].textContent), ["b.json"]);
-    release();
+    release(); await settle();
   } finally { b.restore(); }
 });
 
@@ -109,4 +110,31 @@ test("outside iOS a download is still the hidden link", async () => {
     assert.deepEqual(shared, []);
     assert.ok(b.body.children.every(c => c.tag !== "dialog"));
   } finally { b.restore(); }
+});
+
+test("on iOS a button in the list shares its file", async () => {
+  const shared = [], b = browser({ ua: IPHONE, share: async d => { if (!shared.length && shared.push("refused")) throw Object.assign(new Error(), { name: "NotAllowedError" }); shared.push(d.files[0].name); } });
+  try {
+    download("a.json", "{}"); await settle();
+    b.body.children[0].children[0].children[0].listeners.click(); await settle();
+    assert.deepEqual(shared, ["refused", "a.json"]);
+  } finally { b.restore(); }
+});
+
+test("on iOS a share that throws at once, or a browser that cannot share files, still leaves the files reachable", async () => {
+  const b = browser({ ua: IPHONE, share: () => { throw new TypeError("nope"); } });
+  try {
+    download("a.json", "{}"); await settle();
+    assert.equal(b.body.children[0].children.length, 1);
+  } finally { b.restore(); }
+  const c = browser({ ua: IPHONE, share: async () => {}, canShare: () => false });
+  try {
+    download("a.json", "{}"); await settle();
+    assert.deepEqual(c.clicked, ["a.json"]);   // the hidden link, as before
+  } finally { c.restore(); }
+  const d = browser({ ua: IPHONE, share: async () => {}, dialogs: false });
+  try {
+    download("a.json", "{}"); await settle();
+    assert.deepEqual(d.clicked, ["a.json"]);   // no <dialog> (iOS before 15.4): the hidden link
+  } finally { d.restore(); }
 });

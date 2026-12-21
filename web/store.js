@@ -55,7 +55,7 @@ let batch = [];        // files handed to download() in this same turn, shared t
 export function download(name, data, type = "application/json") {
   if (runningOnIOS()) {
     const file = new File([data], name, { type });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    if (typeof HTMLDialogElement === "function" && navigator.canShare && navigator.canShare({ files: [file] })) {
       // A row's files are handed over one after another, so they are gathered and shared in one sheet.
       if (!batch.length) queueMicrotask(shareBatch);
       batch.push(file);
@@ -73,9 +73,15 @@ export function download(name, data, type = "application/json") {
 // files are saved by themselves), or a sheet or the list is already open, the files go to the list.
 function shareBatch() {
   const files = batch; batch = [];
-  if (sharing || (dialog && dialog.isConnected) || !navigator.canShare({ files })) return files.forEach(offerShare);
+  let free = false;
+  try { free = !sharing && !(dialog && dialog.isConnected) && navigator.canShare({ files }); } catch { /* the list below */ }
+  if (!free) return files.forEach(offerShare);
   sharing = true;
-  navigator.share({ files }).catch(e => { if (e.name !== "AbortError") files.forEach(offerShare); }).finally(() => { sharing = false; });
+  const unstick = setTimeout(() => { sharing = false; }, 60000);   // a share promise that never settles must not block the rest
+  if (unstick.unref) unstick.unref();
+  let done;
+  try { done = navigator.share({ files }); } catch (e) { done = Promise.reject(e); }
+  done.catch(e => { if (e.name !== "AbortError") files.forEach(offerShare); }).finally(() => { clearTimeout(unstick); sharing = false; });
 }
 
 // A dialog holds one button for each file waiting to be shared, for when iOS will not open the share
@@ -85,7 +91,8 @@ function offerShare(file) {
   if (!dialog || !dialog.isConnected) {
     dialog = document.createElement("dialog");
     dialog.innerHTML = "<p>This browser can't save files by itself. Tap a file to share or save it.</p><form method=dialog><button>Close</button></form>";
-    dialog.addEventListener("close", () => dialog.remove());
+    const d = dialog;
+    d.addEventListener("close", () => d.remove());
     document.body.appendChild(dialog);
   }
   const row = document.createElement("div"), b = document.createElement("button");
