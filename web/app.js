@@ -402,6 +402,8 @@ async function importFiles(files) {
     failed.length ? `could not read ${failed.join(", ")}` : ""].filter(Boolean).join("; ");
   refreshSessions();
 }
+// iOS greys out a file it has no type for (.jsonl) when the picker has an accept list.
+if (DB.runningOnIOS()) for (const id of ["importfiles", "replayfile"]) { const el = document.getElementById(id); if (el) el.removeAttribute("accept"); }
 $("importfiles").addEventListener("change", e => { const f = e.target.files; if (f && f.length) importFiles(f); e.target.value = ""; });
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 $("sessions_list").addEventListener("click", async e => {

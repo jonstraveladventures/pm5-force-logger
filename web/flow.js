@@ -126,6 +126,7 @@ function showSaved(files, row) {
     ? `${files.written.length ? `Only ${files.written.join(", ")} reached` : "None of its files reached"} the folder ${files.folder} (${files.error}). The buttons below download them.`
     : `Its files could not be saved (${files.error}). The buttons below download them.`;
   else if (files.mode === "folder") p.textContent = `Its files are in the folder ${files.folder}.`;
+  else if (DB.runningOnIOS()) p.textContent = "Its files are waiting in the box: tap each one to share or save it.";
   else p.textContent = `Its files were downloaded${files.lostFolder ? " (this browser no longer knows the chosen folder)" : ""}. If Chrome asks whether the page may download several files, choose Allow.`;
 }
 

@@ -40,10 +40,41 @@ export async function deleteSession(started) {
   await run("raw", "readwrite", s => s.delete(started));
 }
 
-export function download(name, text, type = "application/json") {
+/** Whether this is an iPhone or iPad browser. They all use Safari's engine, and some (Bluefy) do
+ *  nothing when download() clicks a hidden link from code, nor let the file picker choose a .jsonl
+ *  file when it has an accept list. `?ios` on the page address behaves as iOS on any device, to try it. */
+export function onIOS(ua = "", platform = "", touchPoints = 0, search = "") {
+  if (/[?&]ios\b/.test(search)) return true;
+  return /iPad|iPhone|iPod/.test(ua) || (platform === "MacIntel" && touchPoints > 1);   // iPadOS says Mac
+}
+export const runningOnIOS = () => typeof navigator !== "undefined" && onIOS(navigator.userAgent, navigator.platform, navigator.maxTouchPoints, location.search);
+
+export function download(name, data, type = "application/json") {
+  if (runningOnIOS()) {
+    const file = new File([data], name, { type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) return offerShare(file);
+  }
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.href = URL.createObjectURL(new Blob([data], { type }));
   a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// On iOS a file is saved from the share sheet, which opens only from a tap. The file is built before
+// the tap, and a dialog holds one button for each file waiting to be shared.
+let dialog = null;
+function offerShare(file) {
+  if (!dialog || !dialog.isConnected) {
+    dialog = document.createElement("dialog");
+    dialog.innerHTML = "<p>This browser can't save files by itself. Tap a file to share or save it.</p><form method=dialog><button>Close</button></form>";
+    dialog.addEventListener("close", () => dialog.remove());
+    document.body.appendChild(dialog);
+  }
+  const row = document.createElement("div"), b = document.createElement("button");
+  b.textContent = file.name;
+  b.addEventListener("click", () => navigator.share({ files: [file] }).catch(e => { if (e.name !== "AbortError") b.textContent = `${file.name}: ${e.name}`; }));
+  row.appendChild(b);
+  dialog.querySelector("form").before(row);
+  if (!dialog.open) dialog.showModal();
 }
