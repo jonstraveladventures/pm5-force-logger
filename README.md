@@ -227,6 +227,8 @@ The published specification doesn't make the following behaviour obvious:
 
 So far this has been tested on one PM5, running firmware 178.069. Other PM5 versions and firmware may behave differently. The raw log means that anything decoded wrongly can be fixed afterwards.
 
+It also works with [OpenRowingMonitor](https://github.com/JaapvanEkris/openrowingmonitor), which emulates a PM5 over Bluetooth (its [PM5 interface notes](https://github.com/JaapvanEkris/openrowingmonitor/blob/main/docs/PM5_Interface.md) describe what it sends). Tested with OpenRowingMonitor 0.9.7 in Chrome on Android 13: connecting, live strokes, force curves and saved rows all work.
+
 ## Tests
 
 ```bash
