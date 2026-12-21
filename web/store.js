@@ -52,7 +52,12 @@ export const runningOnIOS = () => typeof navigator !== "undefined" && onIOS(navi
 export function download(name, data, type = "application/json") {
   if (runningOnIOS()) {
     const file = new File([data], name, { type });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) return offerShare(file);
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      // The share sheet opens at once when this runs from a tap; if iOS refuses (the tap is gone, as
+      // when a row's files are saved by themselves), a dialog asks for a fresh tap.
+      navigator.share({ files: [file] }).catch(e => { if (e.name !== "AbortError") offerShare(file); });
+      return;
+    }
   }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([data], { type }));
@@ -61,8 +66,8 @@ export function download(name, data, type = "application/json") {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
-// On iOS a file is saved from the share sheet, which opens only from a tap. The file is built before
-// the tap, and a dialog holds one button for each file waiting to be shared.
+// When iOS will not open the share sheet without a fresh tap, a dialog holds one button for each file
+// waiting to be shared. The files are built before the tap.
 let dialog = null;
 function offerShare(file) {
   if (!dialog || !dialog.isConnected) {
