@@ -1,4 +1,4 @@
-// Row names come from files a person picks, so only a start time is accepted as one.
+// Row names come from files a person picks, so only a start time is accepted as one; on an iPhone or iPad a row's files go to the share sheet, or to a list of buttons when iOS refuses it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isRowId, onIOS, download } from "../store.js";

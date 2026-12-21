@@ -1,5 +1,5 @@
-// Rows stay in the browser (IndexedDB) and leave it only as files you download: the same
-// session JSON and raw JSONL the Python logger writes, so its tools read them unchanged.
+// Rows stay in the browser (IndexedDB) and leave it only as files you download (or share, on an iPhone
+// or iPad): the same session JSON and raw JSONL the Python logger writes, so its tools read them unchanged.
 const DB_NAME = "pm5-force-logger", VERSION = 1;
 
 /** Whether a string is a row's name, the time it started (2026-09-22_164718), as every row the
@@ -78,7 +78,7 @@ function shareBatch() {
   if (!free) return files.forEach(offerShare);
   sharing = true;
   const unstick = setTimeout(() => { sharing = false; }, 60000);   // a share promise that never settles must not block the rest
-  if (unstick.unref) unstick.unref();
+  if (unstick.unref) unstick.unref();   // so a test run does not wait for it
   let done;
   try { done = navigator.share({ files }); } catch (e) { done = Promise.reject(e); }
   done.catch(e => { if (e.name !== "AbortError") files.forEach(offerShare); }).finally(() => { clearTimeout(unstick); sharing = false; });
