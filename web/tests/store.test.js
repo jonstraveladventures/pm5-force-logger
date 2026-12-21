@@ -1,7 +1,7 @@
 // Row names come from files a person picks, so only a start time is accepted as one.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isRowId } from "../store.js";
+import { isRowId, onIOS, download } from "../store.js";
 
 test("only a start time is a row's name", () => {
   assert.ok(isRowId("2026-09-22_164718"));
@@ -9,12 +9,69 @@ test("only a start time is a row's name", () => {
     assert.equal(isRowId(bad), false, String(bad));
 });
 
-import { onIOS } from "../store.js";
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15";
+const LINUX = "Mozilla/5.0 (X11; Linux x86_64) Chrome/120";
 test("iPhone and iPad browsers are told apart, and ?ios stands in for one", () => {
-  assert.equal(onIOS("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", "iPhone", 5, ""), true);
+  assert.equal(onIOS(IPHONE, "iPhone", 5, ""), true);
+  assert.equal(onIOS("Mozilla/5.0 (iPod touch; CPU iPhone OS 15_0 like Mac OS X)", "iPhone", undefined, ""), true);
   assert.equal(onIOS("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "MacIntel", 5, ""), true);   // iPadOS posing as a Mac
   assert.equal(onIOS("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "MacIntel", 0, ""), false);
+  assert.equal(onIOS("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "MacIntel", undefined, ""), false);
   assert.equal(onIOS("Mozilla/5.0 (Linux; Android 13; SM-T870) Chrome/120", "Linux armv8l", 5, ""), false);
-  assert.equal(onIOS("Mozilla/5.0 (X11; Linux x86_64) Chrome/120", "Linux x86_64", 0, "?sim&ios"), true);
-  assert.equal(onIOS("Mozilla/5.0 (X11; Linux x86_64) Chrome/120", "Linux x86_64", 0, "?iosx"), false);
+  assert.equal(onIOS(LINUX, "Linux x86_64", 0, "?sim&ios"), true);
+  assert.equal(onIOS(LINUX, "Linux x86_64", 0, "?ios=1"), true);
+  assert.equal(onIOS(LINUX, "Linux x86_64", 0, "?ios=0"), false);
+  assert.equal(onIOS(LINUX, "Linux x86_64", 0, "?iosx"), false);
+});
+
+// download() in a stand-in browser: the share sheet and dialog on iOS, the hidden link elsewhere.
+function browser({ ua, share, canShare = () => true }) {
+  const body = el("body"), clicked = [];
+  function el(tag) {
+    return { tag, children: [], isConnected: true, open: false, listeners: {}, style: {},
+      appendChild(c) { this.children.push(c); return c; }, addEventListener(e, f) { this.listeners[e] = f; },
+      remove() { this.isConnected = false; }, showModal() { this.open = true; }, click() { clicked.push(this.download); },
+      querySelector() { return { before: n => this.children.push(n) }; } };
+  }
+  const saved = ["document", "location", "navigator"].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+  const set = (k, value) => Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
+  set("document", { createElement: el, body });
+  set("location", { search: "" });
+  set("navigator", { userAgent: ua, platform: "", maxTouchPoints: 0, canShare, share });
+  return { body, clicked, restore: () => saved.forEach(([k, d]) => (d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k])) };
+}
+const settle = () => new Promise(r => setTimeout(r, 10));
+
+test("on iOS a file goes straight to the share sheet, and a cancelled sheet leaves nothing behind", async () => {
+  const shared = [], b = browser({ ua: IPHONE, share: async d => { shared.push(d.files[0].name); if (shared.length === 2) throw Object.assign(new Error(), { name: "AbortError" }); } });
+  try {
+    download("a.json", "{}"); await settle();
+    download("b.json", "{}"); await settle();
+    assert.deepEqual(shared, ["a.json", "b.json"]);
+    assert.equal(b.body.children.length, 0);
+    assert.deepEqual(b.clicked, []);
+  } finally { b.restore(); }
+});
+
+test("on iOS a refused share sheet, and the files that come while one is open, wait in a dialog", async () => {
+  let refuse = true;
+  const b = browser({ ua: IPHONE, share: async () => { if (refuse) throw Object.assign(new Error(), { name: "NotAllowedError" }); } });
+  try {
+    download("a.jsonl", "x", "application/x-ndjson"); download("b.json", "{}"); download("c.fit", new Uint8Array([1]), "application/vnd.ant.fit");
+    await settle();
+    const dialog = b.body.children[0];
+    assert.equal(b.body.children.length, 1);
+    assert.equal(dialog.open, true);
+    assert.deepEqual(dialog.children.map(row => row.children[0].textContent).sort(), ["a.jsonl", "b.json", "c.fit"]);
+  } finally { b.restore(); }
+});
+
+test("outside iOS a download is still the hidden link", async () => {
+  const shared = [], b = browser({ ua: LINUX, share: async d => shared.push(d) });
+  try {
+    download("a.json", "{}"); await settle();
+    assert.deepEqual(b.clicked, ["a.json"]);
+    assert.deepEqual(shared, []);
+    assert.ok(b.body.children.every(c => c.tag !== "dialog"));
+  } finally { b.restore(); }
 });

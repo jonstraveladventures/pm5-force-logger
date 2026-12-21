@@ -44,18 +44,23 @@ export async function deleteSession(started) {
  *  nothing when download() clicks a hidden link from code, nor let the file picker choose a .jsonl
  *  file when it has an accept list. `?ios` on the page address behaves as iOS on any device, to try it. */
 export function onIOS(ua = "", platform = "", touchPoints = 0, search = "") {
-  if (/[?&]ios\b/.test(search)) return true;
+  const q = new URLSearchParams(search);
+  if (q.has("ios") && q.get("ios") !== "0") return true;
   return /iPad|iPhone|iPod/.test(ua) || (platform === "MacIntel" && touchPoints > 1);   // iPadOS says Mac
 }
-export const runningOnIOS = () => typeof navigator !== "undefined" && onIOS(navigator.userAgent, navigator.platform, navigator.maxTouchPoints, location.search);
+export const runningOnIOS = () => typeof navigator !== "undefined" && onIOS(navigator.userAgent, navigator.platform, navigator.maxTouchPoints, typeof location === "undefined" ? "" : location.search);
 
+let sharing = false;   // a share sheet is open
 export function download(name, data, type = "application/json") {
   if (runningOnIOS()) {
     const file = new File([data], name, { type });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      // The share sheet opens at once when this runs from a tap; if iOS refuses (the tap is gone, as
-      // when a row's files are saved by themselves), a dialog asks for a fresh tap.
-      navigator.share({ files: [file] }).catch(e => { if (e.name !== "AbortError") offerShare(file); });
+      // A row's files come one after another, and only one share sheet can be open: the others wait in
+      // the list. The sheet opens at once when this runs from a tap; if iOS refuses (the tap is gone, as
+      // when a row's files are saved by themselves), the list asks for a fresh tap.
+      if (sharing || (dialog && dialog.isConnected)) return offerShare(file);
+      sharing = true;
+      navigator.share({ files: [file] }).catch(e => { if (e.name !== "AbortError") offerShare(file); }).finally(() => { sharing = false; });
       return;
     }
   }
@@ -66,8 +71,8 @@ export function download(name, data, type = "application/json") {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
-// When iOS will not open the share sheet without a fresh tap, a dialog holds one button for each file
-// waiting to be shared. The files are built before the tap.
+// A dialog holds one button for each file waiting to be shared, for when iOS will not open the share
+// sheet without a fresh tap. The files are built before the tap.
 let dialog = null;
 function offerShare(file) {
   if (!dialog || !dialog.isConnected) {
