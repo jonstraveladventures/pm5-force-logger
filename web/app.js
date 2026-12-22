@@ -91,6 +91,7 @@ const announceFinished = detail => window.dispatchEvent(new CustomEvent("pm5:fin
 
 /** The row's files, saved as Settings says (files.js): downloaded, or written to the chosen folder. */
 async function saveFiles(out) {
+  if (DB.runningOnIOS() && Files.mode() !== "none") return { mode: "download", written: [], needTap: true };   // the share sheet opens only from a tap
   try { return await Files.saveRow(out, { dir: await Files.folder(), download: DB.download }); }
   catch (e) { return { mode: Files.mode(), written: [], error: e.message }; }
 }

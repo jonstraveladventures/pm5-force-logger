@@ -114,7 +114,12 @@ const mean = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null
 function showSaved(files, row) {
   const p = $("done_saved"); p.replaceChildren();
   if (!files || files.mode === "none") return;
-  if (files.needAccess) {
+  if (files.needTap) {
+    const b = document.createElement("button");
+    b.textContent = "Save all files";
+    b.addEventListener("click", () => Files.saveRow(row, { mode: "download", download: DB.download }));
+    p.append(b);
+  } else if (files.needAccess) {
     const b = document.createElement("button");
     b.textContent = `Save them to ${files.folder}`;
     b.addEventListener("click", async () => {
@@ -126,7 +131,6 @@ function showSaved(files, row) {
     ? `${files.written.length ? `Only ${files.written.join(", ")} reached` : "None of its files reached"} the folder ${files.folder} (${files.error}). The buttons below download them.`
     : `Its files could not be saved (${files.error}). The buttons below download them.`;
   else if (files.mode === "folder") p.textContent = `Its files are in the folder ${files.folder}.`;
-  else if (DB.runningOnIOS()) p.textContent = "Its files were sent to the share sheet. If a list of files appears, tap each one to share or save it; if nothing opened, use the buttons in History.";
   else p.textContent = `Its files were downloaded${files.lostFolder ? " (this browser no longer knows the chosen folder)" : ""}. If Chrome asks whether the page may download several files, choose Allow.`;
 }
 
