@@ -66,7 +66,7 @@ function saveByLink(name, data, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
-// iOS opens the sheet only from a tap, so a row's files wait for a button on the Finished screen (app.js, flow.js).
+// iOS opens the sheet only from a tap, so a row that ends by itself waits for a button on the Finished screen (app.js, flow.js).
 async function shareBatch() {
   const files = batch; batch = [];
   try { await navigator.share({ files }); }
