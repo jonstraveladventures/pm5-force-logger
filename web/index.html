@@ -140,6 +140,14 @@
     #sessions td:last-child { grid-column: 1 / -1; padding-top: 4px; text-align: left; }
     #sessions td button { margin: 2px 4px 2px 0; }
   }
+  #against { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; font-size: .88rem; color: var(--ink2); }
+  #against[hidden], #against [hidden] { display: none; }
+  #against label { display: flex; flex-direction: column; gap: 3px; max-width: 100%; }
+  #against select { max-width: 100%; } #against input[type=text] { width: 6em; }
+  #ag_note { flex: 1 1 100%; }
+  #g_feel[hidden] { display: none; }   /* a .fields row is a flex box, which would show it */
+  #cmp_curve { height: 240px; } #cmp_card[hidden], #cmp_curve[hidden], #cmp_legend[hidden] { display: none; }
+  #cmp_text { font-size: .88rem; color: var(--ink2); } #cmp_text p { margin: 8px 0 0; }
   footer#contact { padding: 18px 20px 24px; font-size: .78rem; color: var(--ink3); text-align: center; }
   footer#contact a { color: var(--ink2); }
 </style>
@@ -170,6 +178,7 @@
   #summary span { color: var(--ink3); font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; }
   #flow_msg { color: var(--warn); font-size: .88rem; }
   .note a { color: var(--ink2); }
+  #screen_today #against { margin-top: 12px; }
   #flow_guided #g_start { display: none; }   /* "Start rowing" starts the session */
   #screen_today #setup, #screen_today #guided { margin: 10px 0 0; padding: 0; background: none; }
   #screen_row #g_live { margin: 8px 20px 0; background: var(--panel); border-radius: 10px; padding: 10px 14px; }
@@ -298,6 +307,12 @@
   
 </section>
     </div>
+    <div id="against" class="fields">
+  <label>row against <select id="ag_who"></select></label>
+  <label id="ag_pace_l" hidden>pace per 500 m <input type="text" id="ag_pace" placeholder="2:05" inputmode="numeric"></label>
+  <label id="ag_show_l" hidden title="On an easy row, chasing metres takes you over your heart-rate ceiling; heart rate and watts show whether the same work costs you less">show <select id="ag_show"><option value="metres">metres ahead or behind</option><option value="effort">heart rate and watts (easy rows)</option></select></label>
+  <span id="ag_note" class="note"></span>
+</div>
     <div class="actions"><button id="flow_start" class="primary big">Start rowing</button><span id="flow_msg"></span></div>
   </div>
 </section>
@@ -368,6 +383,12 @@
     <label>note <input type="text" id="g_note" maxlength="80" placeholder="optional"></label>
     <button id="g_feel_save">Add to the report</button>
   </div>
+  </div>
+  <div class="card" id="cmp_card" hidden>
+    <h2 id="cmp_title">Force curve</h2>
+    <div class="row legend" id="cmp_legend"></div>
+    <canvas id="cmp_curve"></canvas>
+    <div id="cmp_text"></div>
   </div>
   <div class="card"><h2>Fitness</h2><div id="done_fit"></div><div class="note"><span class="hint" tabindex="0">what these numbers mean<span class="tip">The watts at a heart rate near the one you rowed at is the number to trust. The VO2max is a model estimate and has not been checked against a laboratory measurement.</span></span></div></div>
   <div class="card" id="done_progress_card" hidden><h2>This piece over time</h2><pre id="done_progress"></pre></div>

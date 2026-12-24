@@ -7,7 +7,8 @@ import * as C from "./csafe.js";
 import * as V from "./vo2.js";
 import * as BLE from "./ble.js";
 import * as DB from "./store.js";
-import { H, render, S, metrics } from "./dashboard.js";
+import { H, render, S, metrics, setAgainst } from "./dashboard.js";
+import { AgainstUI } from "./against-ui.js";
 import { firstCurve } from "./curve.js";
 import * as G from "./guided.js";
 import { GuidedUI } from "./guided-ui.js";
@@ -413,7 +414,7 @@ $("sessions_list").addEventListener("click", async e => {
     const sm = s.summary || {}, last = s.strokes[s.strokes.length - 1] || {};   // the status the PM5 left is the reset screen, so show the piece's totals
     const status = { elapsed_s: sm.elapsed_s ?? last.elapsed_s, distance_m: sm.distance_m ?? last.distance_m, avg_pace_s: sm.avg_pace_s, pace_s: last.pace_s,
       stroke_rate: sm.avg_stroke_rate ?? last.spm, hr: last.hr, drag_factor: sm.drag_factor_avg, calories_total: sm.calories_total, avg_power_w: sm.avg_watts, workout_type: sm.workout_type };
-    H.snapshot({ status, summary: sm, strokes: s.strokes, splits: s.splits || [] }); $("banner").textContent = `showing ${id}`; render();
+    H.snapshot({ status, summary: sm, strokes: s.strokes, splits: s.splits || [] }); S.viewing = true; $("banner").textContent = `showing ${id}`; render();
     showFitness([[id, s]]);
     window.dispatchEvent(new CustomEvent("pm5:view", { detail: { id } }));   // the screens page goes to the Rowing screen
   } else if (act === "json") {
@@ -440,6 +441,7 @@ function updateWake() { Wake.keepAwake(!!(state.pm && state.pm.connected) || log
 const guided = new GuidedUI({ $, H, S, render, metrics, DB, isConnected: () => !!(state.pm && state.pm.connected) || loggerLive(),
   onRunning: running => {
     guidedRunning = running; updateWake();
+    against.suspended = running;   // the session sets its own targets
     // on a phone the session's instructions sit below the numbers: bring them on screen
     if (running && matchMedia("(max-width: 640px)").matches) requestAnimationFrame(() => $("g_live").scrollIntoView({ block: "start", behavior: "smooth" }));
   },
@@ -457,6 +459,12 @@ const guided = new GuidedUI({ $, H, S, render, metrics, DB, isConnected: () => !
       if (s) { s.guided = result; await DB.putSession(s); await Files.updateJson(s, { dir: await Files.folder() }); }
     } catch { /* the report is still on the page */ }
   } });
+
+// ---------- rowing against an earlier row or a steady pace (against-ui.js) ----------
+// The Python logger keeps the rows in its own folder, so its page has only the steady pace.
+const against = new AgainstUI({ $, S, render, listSessions: async () => (state.logger ? [] : DB.listSessions()), named: () => state.named });
+setAgainst(() => against.tile());
+window.addEventListener("pm5:today", () => against.refresh());
 
 // ---------- served by the Python logger: it records, the page shows ----------
 // The logger holds the Bluetooth connection and writes the files, so the page hides what it
@@ -511,4 +519,5 @@ if (!BLE.supported()) { $("nobt").hidden = false; $("connect").disabled = true; 
 Count.start();
 const loggerInfo = Logger.detect();
 if (loggerInfo) useLogger(loggerInfo); else { loadWorkouts(); refreshSessions(); recoverUnfinished(); }
+against.refresh();
 render();

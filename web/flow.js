@@ -16,7 +16,7 @@ const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 const logger = Logger.detect();
 
 // ---------- what to show while rowing: asked once, changeable any time ----------
-const MINIMAL_TILES = ["tile_time", "tile_dist", "tile_pace", "tile_rate", "tile_hr", "tile_peak"];
+const MINIMAL_TILES = ["tile_time", "tile_dist", "tile_against", "tile_pace", "tile_rate", "tile_hr", "tile_peak"];
 const PRESETS = {
   minimal: ids => ids.filter(id => (id.startsWith("tile_") ? !MINIMAL_TILES.includes(id) : /^(panel_shape|trend\d+|tablewrap)$/.test(id))),
   standard: ids => ids.filter(id => id === "tablewrap"),
@@ -42,6 +42,7 @@ function show(name) {
     for (const r of document.querySelectorAll('input[name="flow_display"]')) r.checked = r.value === cur;
     showFileSetting();
   }
+  if (name === "today") window.dispatchEvent(new Event("pm5:today"));   // the last row may be a new one: look again at who to row against
   window.scrollTo(0, 0);
   if (name === "row") render();   // the charts measure themselves, which they cannot do while hidden
 }

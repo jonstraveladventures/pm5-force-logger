@@ -22,6 +22,10 @@ The Concept2 Logbook keeps the time, distance, pace, stroke rate and heart rate 
 
 **A dashboard you can rearrange.** The "Change the display" menu sets text size and the size of the curve, the tiles and the trend charts, and switches off any part you don't want. Tick "customise" in it and the page becomes movable: drag a tile, chart or section somewhere else, drag its corner to resize it, press the ✕ to hide it. Resizing a tile, a trend chart or the force-curve panel moves the matching slider, so the two never disagree. Your arrangement is remembered in the browser, and Reset puts it all back.
 
+**Something to row against.** Choose your last or best row of the same piece, one of your 12 most recent rows, or a steady pace, and the rowing screen shows how many metres and seconds you are ahead or behind. On an easy row it can compare heart rate and watts over the last minute with the same minute of the earlier row instead, which shows whether the same work is costing you less. This is under Today's row in the browser version; the Python logger's page offers the steady pace.
+
+**The force curve against last time.** When a row ends, its average stroke is drawn over the average from your last row of the same piece, or from the row you rowed against. Beside it are the changes in peak force, peak position and drive length, and how the last third of the row differed from the first. Differences under 4% in peak force, 3 points in peak position or 3 cm in drive length are called "about the same".
+
 **Every stroke saved to disk**, as a raw log of every Bluetooth message and a session file with one record per stroke, including both force curves.
 
 **A row you can take elsewhere.** Any saved row exports as a Garmin FIT activity, carrying the per-stroke rowing detail in the developer fields of the emerging [Rowing Data Standard](https://github.com/MoveLab-Studio/rowing-data-standard), so Garmin Connect, intervals.icu, Strava or Rowsandall will take it.

@@ -2,8 +2,10 @@
 // table, fed through H (the event handlers): by the page's own Session when it holds the PM5,
 // or by the Python logger's server-sent events when the logger serves the page (logger-feed.js).
 import { trim, resample, metrics, smoothed, channelFor, noCurveText, CM_PER_POINT } from "./curve.js";
+import { herePoint } from "./against.js";
 export { trim, resample, metrics };
-export const S = { strokes: new Map(), status: {}, summary: {}, device: {}, splits: new Map(), hrSeen: null };   // hrSeen: the last heart rate and when
+export const S = { strokes: new Map(), status: {}, summary: {}, device: {}, splits: new Map(), hrSeen: null,   // hrSeen: the last heart rate and when
+  here: null, viewing: false };   // here: the last time and distance from one packet; viewing: a saved row, not one being rowed
 // Characteristic 0x0043 is force against handle travel: each reading is 3.5/3 inches of the handle
 // moving away from the flywheel (Concept2, for RowErg models B to D). 0x003D is force against time.
 const handleCm = pts => { const t = trim(pts); return t ? t.length * CM_PER_POINT : null; };
@@ -54,11 +56,15 @@ const n2 = v => v == null || Number.isNaN(v) ? "—" : v.toFixed(2);
 
 // ---------- tiles ----------
 const TILE_DEFS = [
-  ["time", "Time"], ["dist", "Distance"], ["pace", "Pace /500m"], ["rate", "Rate"], ["power", "Power"], ["hr", "Heart rate"],
+  ["time", "Time"], ["dist", "Distance"], ["against", "Against"], ["pace", "Pace /500m"], ["rate", "Rate"], ["power", "Power"], ["hr", "Heart rate"],
   ["peak", "Peak force"], ["drive", "Drive"], ["ratio", "Drive : recovery"], ["stroke", "Per stroke"], ["drag", "Drag factor"], ["cal", "Calories"],
 ];
 $("tiles").innerHTML = TILE_DEFS.map(([k, l]) => `<div class="tile" id="tile_${k}"><div class="label">${l}</div><div class="value" id="v_${k}">—</div><div class="sub" id="s_${k}"></div></div>`).join("");
 const setTile = (k, v, sub = "") => { $("v_" + k).textContent = v; $("s_" + k).textContent = sub; };
+// The row or pace being rowed against (against-ui.js): a function giving that tile's label, value
+// and small print, or null, when the tile is not there at all.
+let againstTile = () => null;
+export const setAgainst = fn => { againstTile = fn; };
 function renderTiles() {
   const st = S.status, last = lastStroke();
   const target = st.workout_type != null && st.workout_type > 1;  // projections mean nothing on a Just Row (types 0, 1)
@@ -78,6 +84,8 @@ function renderTiles() {
   setTile("stroke", last ? `${n1(last.stroke_distance_m)} m` : "—", last ? `work ${n0(last.work_j)} J` : "");
   setTile("drag", n0(st.drag_factor), S.summary.drag_factor_avg ? `session ${S.summary.drag_factor_avg}` : "");
   setTile("cal", n0(st.calories_total), "kcal");
+  const ag = againstTile(); $("tile_against").hidden = !ag;
+  if (ag) { $("tile_against").firstElementChild.textContent = ag.label; setTile("against", ag.value, ag.sub); }
   const bt = $("battery"); if (bt) bt.textContent = st.battery_pct ? `PM5 battery ${st.battery_pct}%` : "";
 }
 
@@ -224,7 +232,7 @@ const hidden = new Set();
 // rest is hidden and put after them until the display menu or a drag says otherwise. Hiding a
 // part changes only what is drawn: every stroke is still recorded and saved.
 const PHONE = matchMedia("(max-width: 640px)").matches;
-const PHONE_SHOWN = new Set(["tile_time", "tile_dist", "tile_pace", "tile_rate", "tile_hr", "tile_peak", "panel_curve", "setup", "guided", "sessions"]);
+const PHONE_SHOWN = new Set(["tile_time", "tile_dist", "tile_against", "tile_pace", "tile_rate", "tile_hr", "tile_peak", "panel_curve", "setup", "guided", "sessions"]);
 const PHONE_ORDER = ["tiles", "main", "guided", "setup", "more", "trends", "tablewrap"];
 function loadUI() { try { return JSON.parse(localStorage.getItem("pm5_display")) || {}; } catch { return {}; } }
 const uiValue = k => { const el = $("ui_" + k); const v = el ? parseFloat(el.value) : NaN; return Number.isNaN(v) ? UI[k][1] : v; };
@@ -422,12 +430,12 @@ $("saveref").addEventListener("click", () => {
 
 // ---------- the event handlers the session feeds ----------
 export const H = {
-  snapshot: d => { S.hrSeen = null; S.strokes.clear(); d.strokes.forEach(s => S.strokes.set(s.stroke_count, s)); S.status = d.status || {}; S.summary = d.summary || {};
+  snapshot: d => { S.hrSeen = S.here = null; S.viewing = false; S.strokes.clear(); d.strokes.forEach(s => S.strokes.set(s.stroke_count, s)); S.status = d.status || {}; S.summary = d.summary || {};
     S.splits.clear(); (d.splits || []).forEach(sp => S.splits.set(sp.split_number, sp)); },
   split: d => { S.splits.set(d.split_number, { ...d }); },
-  reset: d => { S.strokes.clear(); S.splits.clear(); S.status = {}; S.summary = {}; S.hrSeen = null; $("banner").textContent = d && d.replay ? `replaying ${d.replay}` : ""; },
+  reset: d => { S.strokes.clear(); S.splits.clear(); S.status = {}; S.summary = {}; S.hrSeen = S.here = null; S.viewing = false; $("banner").textContent = d && d.replay ? `replaying ${d.replay}` : ""; },
   device: d => { S.device = d; $("banner").textContent = `${d.name || "PM5"}${d.firmware_rev ? " · firmware " + d.firmware_rev : ""}${d.workout ? " · " + d.workout : ""}`; },
-  status: d => { S.status = d; if (d.hr) S.hrSeen = { hr: d.hr, at: Date.now() }; },
+  status: d => { S.status = d; S.here = herePoint(S.here, d); if (d.hr) S.hrSeen = { hr: d.hr, at: Date.now() }; },
   stroke: d => { S.strokes.set(d.stroke_count, d); },
   stroke_update: d => { const s = S.strokes.get(d.stroke_count); if (s) Object.assign(s, d); },
   curve: d => { const s = S.strokes.get(d.stroke_count); if (s) s[d.key] = d.points; },

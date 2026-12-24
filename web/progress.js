@@ -5,25 +5,28 @@
 import { rowPoint, steadyWindow, wattsAt } from "./vo2.js";
 
 const mean = xs => xs.reduce((a, b) => a + b, 0) / xs.length;
-const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-const mmss1 = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+export const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+export const mmss1 = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
 const r0 = x => Math.round(x).toString(), r1 = x => x.toFixed(1);
 export const MIN_TREND_ROWS = 3;
 export const MIN_HR_COVER = 0.8;
 
 /** The piece a row was: the workout it was set for when the row records one ("5000 m, 1000 m
  *  splits", "30:00"), else a distance that finished on a round 100 m, else a time within 5 s of
- *  a whole minute (the monitor adds a short last split to a timed piece). Null for a row that
- *  just stopped somewhere. */
+ *  a whole minute (the monitor adds a short last split to a timed piece). A piece the monitor
+ *  reports as timed is never taken for a distance because of where it stopped, nor the other way
+ *  round. Null for a row that just stopped somewhere. */
 export function pieceOf(sess) {
   const w = String(sess.workout || "").split(",")[0].trim();
   let m = /^(\d+)\s*m$/.exec(w);
   if (m) return { kind: "distance", target: +m[1], name: `${+m[1]} m` };
   m = /^(\d+):(\d\d)$/.exec(w);
   if (m) { const s = +m[1] * 60 + +m[2]; return { kind: "time", target: s, name: mmss(s) }; }
-  const sm = sess.summary || {}, d = sm.distance_m, t = sm.elapsed_s;
-  if (d >= 1000 && Math.abs(d - Math.round(d / 100) * 100) < 0.5) { const target = Math.round(d / 100) * 100; return { kind: "distance", target, name: `${target} m` }; }
-  if (t >= 600 && Math.abs(t - Math.round(t / 60) * 60) <= 5) { const target = Math.round(t / 60) * 60; return { kind: "time", target, name: mmss(target) }; }
+  m = /^(\d+):(\d\d):(\d\d)$/.exec(w);                             // an hour or more
+  if (m) { const s = +m[1] * 3600 + +m[2] * 60 + +m[3]; return { kind: "time", target: s, name: mmss(s) }; }
+  const sm = sess.summary || {}, d = sm.distance_m, t = sm.elapsed_s, timed = sm.workout_type === 4 || sm.workout_type === 5, distance = sm.workout_type === 2 || sm.workout_type === 3;
+  if (!timed && d >= 1000 && Math.abs(d - Math.round(d / 100) * 100) < 0.5) { const target = Math.round(d / 100) * 100; return { kind: "distance", target, name: `${target} m` }; }
+  if (!distance && t >= 600 && Math.abs(t - Math.round(t / 60) * 60) <= 5) { const target = Math.round(t / 60) * 60; return { kind: "time", target, name: mmss(target) }; }
   return null;
 }
 

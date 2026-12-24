@@ -19,6 +19,13 @@ test("a row's piece comes from the workout it was set for, else from a round fin
   assert.equal(pieceOf(row({ started: week(0), seconds: 433, distance: 1234 })), null, "a Just Row that stopped anywhere");
 });
 
+test("a piece the monitor reports as timed or as a distance is not taken for the other", () => {
+  const end = type => { const r = row({ started: week(0), seconds: 1200, distance: 4800 }); r.summary.workout_type = type; return pieceOf(r).name; };
+  assert.equal(end(5), "20:00", "a set time that happened to stop on a round distance");
+  assert.equal(end(3), "4800 m");
+  assert.equal(end(1), "4800 m", "a Just Row: the round distance, as before");
+});
+
 test("time above the ceiling, and heart-rate drift over the steady part", () => {
   // 1300 s at 150 W; heart rate 150 from minute 15 on, 140 before
   const m = rowMeasures(row({ started: week(0), seconds: 1300, distance: 5000, hr: t => (t > 900 ? 150 : 140) }), { ceiling: 148, hr_rest: 50 });
