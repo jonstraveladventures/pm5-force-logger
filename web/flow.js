@@ -115,7 +115,12 @@ const mean = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null
 function showSaved(files, row) {
   const p = $("done_saved"); p.replaceChildren();
   if (!files || files.mode === "none") return;
-  if (files.needAccess) {
+  if (files.needTap) {
+    const b = document.createElement("button");
+    b.textContent = "Save all files";
+    b.addEventListener("click", () => Files.saveRow(row, { mode: "download", download: DB.download }));
+    p.append(b);
+  } else if (files.needAccess) {
     const b = document.createElement("button");
     b.textContent = `Save them to ${files.folder}`;
     b.addEventListener("click", async () => {

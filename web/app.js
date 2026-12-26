@@ -79,19 +79,23 @@ function withFatigue(data) {
 }
 
 /** Save the current piece (if it has strokes) and leave the dashboard showing it. */
-async function saveRow(reason) {
+async function saveRow(reason, ready) {
   clearTimeout(state.endTimer); state.endTimer = null;
   // a guided session still running (Stop pressed, or the PM5 gone) ends with the row, so its
   // report goes into the row's files and onto the Finished screen
   if (guided.running && !guided.sim) await guided.finish(true);
-  await afterSave(await rec.finish(), reason);
+  await afterSave(await rec.finish(ready), reason);
 }
 
 /** Report a save. What was not written stays in memory, with buttons to download it. */
 const announceFinished = detail => window.dispatchEvent(new CustomEvent("pm5:finished", { detail }));
 
+/** On iOS, Stop and save opens the share sheet at once: after the writes the tap no longer counts. */
+const shareRow = out => { Files.saveRow(out, { download: DB.download }).catch(() => { /* the Finished screen has a button */ }); };
+
 /** The row's files, saved as Settings says (files.js): downloaded, or written to the chosen folder. */
 async function saveFiles(out) {
+  if (DB.runningOnIOS() && Files.mode() !== "none") return { mode: "download", written: [], needTap: true };   // shared by Stop and save, or from the Finished screen
   try { return await Files.saveRow(out, { dir: await Files.folder(), download: DB.download }); }
   catch (e) { return { mode: Files.mode(), written: [], error: e.message }; }
 }
@@ -214,7 +218,7 @@ async function onDisconnected() {
 async function stop() {
   if (state.curves) state.curves.stop();   // no more requests while the row saves and the PM5 disconnects
   state.stopping = recording();       // a save to report, which the disconnect then leaves on the line
-  if (state.stopping) await saveRow("stopped");
+  if (state.stopping) await saveRow("stopped", DB.runningOnIOS() ? shareRow : undefined);
   if (state.pm) state.pm.disconnect();   // onDisconnected does the rest
 }
 
@@ -403,6 +407,8 @@ async function importFiles(files) {
     failed.length ? `could not read ${failed.join(", ")}` : ""].filter(Boolean).join("; ");
   refreshSessions();
 }
+// iOS greys out a file it has no type for (.jsonl) when the picker has an accept list.
+if (DB.runningOnIOS()) for (const id of ["importfiles", "replayfile"]) { const el = $(id); if (el) el.removeAttribute("accept"); }
 $("importfiles").addEventListener("change", e => { const f = e.target.files; if (f && f.length) importFiles(f); e.target.value = ""; });
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 $("sessions_list").addEventListener("click", async e => {

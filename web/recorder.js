@@ -71,13 +71,15 @@ export class Recorder {
 
   /** Save the current piece, if it has strokes. Resolves to null (nothing to save) or
    *  {id, data, lines, saved: "all" | "session" | "none", error}: the row itself comes back, so
-   *  whatever was not written can still be downloaded. */
-  async finish() {
+   *  whatever was not written can still be downloaded. `ready(out)` gets the row before anything is
+   *  awaited, for a share sheet that must open within the tap. */
+  async finish(ready = () => {}) {
     const session = this.session, meta = this.meta, raw = this.raw;   // this piece's, whatever starts next
     this.session = null;
     if (!session || !session.strokes.size) return null;
     const id = meta.started, data = this.fatigue(session.result(meta)), lines = this.lines(meta, raw);
     const out = { id, data, lines, saved: "none", error: null };
+    ready(out);
     try {
       await this.store.putSession(data); out.saved = "session";
       await this.store.putRaw(id, lines); out.saved = "all";

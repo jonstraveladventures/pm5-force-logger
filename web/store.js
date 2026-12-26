@@ -1,5 +1,5 @@
-// Rows stay in the browser (IndexedDB) and leave it only as files you download: the same
-// session JSON and raw JSONL the Python logger writes, so its tools read them unchanged.
+// Rows stay in the browser (IndexedDB) and leave it only as files you download (or share, on an iPhone
+// or iPad): the same session JSON and raw JSONL the Python logger writes, so its tools read them unchanged.
 const DB_NAME = "pm5-force-logger", VERSION = 1;
 
 /** Whether a string is a row's name, the time it started (2026-09-22_164718), as every row the
@@ -40,10 +40,35 @@ export async function deleteSession(started) {
   await run("raw", "readwrite", s => s.delete(started));
 }
 
-export function download(name, text, type = "application/json") {
+/** Whether this is an iPhone or iPad browser. They all use Safari's engine, and some (Bluefy) do
+ *  nothing when download() clicks a hidden link from code, nor let the file picker choose a .jsonl
+ *  file when it has an accept list. `?ios` on the page address behaves as iOS on any device, to try it. */
+export function onIOS(ua = "", platform = "", touchPoints = 0, search = "") {
+  const q = new URLSearchParams(search);
+  if (q.has("ios") && q.get("ios") !== "0") return true;
+  return /iPad|iPhone|iPod/.test(ua) || (platform === "MacIntel" && touchPoints > 1);   // iPadOS says Mac
+}
+export const runningOnIOS = () => typeof navigator !== "undefined" && onIOS(navigator.userAgent, navigator.platform, navigator.maxTouchPoints, typeof location === "undefined" ? "" : location.search);
+
+let batch = [];        // files handed to download() in this same turn, shared together in one sheet
+export function download(name, data, type = "application/json") {
+  const file = runningOnIOS() && navigator.canShare ? new File([data], name, { type }) : null;
+  if (!file || !navigator.canShare({ files: [file] })) return saveByLink(name, data, type);
+  if (!batch.length) queueMicrotask(shareBatch);
+  batch.push(file);
+}
+
+function saveByLink(name, data, type) {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.href = URL.createObjectURL(new Blob([data], { type }));
   a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+// iOS opens the sheet only from a tap, so a row that ends by itself waits for a button on the Finished screen (app.js, flow.js).
+async function shareBatch() {
+  const files = batch; batch = [];
+  try { await navigator.share({ files }); }
+  catch (e) { if (e.name !== "AbortError") for (const f of files) saveByLink(f.name, f, f.type); }   // AbortError: the sheet was closed
 }

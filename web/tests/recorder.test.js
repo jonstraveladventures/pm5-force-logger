@@ -38,6 +38,17 @@ test("a row is saved whole: every stroke, and every message in its raw log", asy
   assert.equal(lines.filter(l => l.uuid).length, events.length - events.findIndex(([, s]) => s === 0x35), "from its first stroke on");
 });
 
+test("the row is handed over before anything is written, so a share sheet can open within the tap", async () => {
+  const store = memoryStore({ hold: true }), rec = new Recorder({ store, stamp: names() });
+  feed(rec, events);
+  let row = null;
+  const saving = rec.finish(out => { row = out; });
+  assert.equal(row.data.strokes.length, STROKES);   // already here, with nothing awaited
+  assert.equal(store.sessions.size, 0);
+  store.release();
+  assert.equal((await saving).saved, "all");
+});
+
 test("a second piece started during the first one's save: both kept apart, nothing dropped", async () => {
   const store = memoryStore({ hold: true }), rec = new Recorder({ store, stamp: names() });
   feed(rec, events);
